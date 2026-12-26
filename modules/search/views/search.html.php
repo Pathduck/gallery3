@@ -37,6 +37,7 @@
   <?php endif; ?>
 
   <?php if (count($items)): ?>
+  <?= $theme->paginator() ?>
   <ul id="g-album-grid" class="ui-helper-clearfix">
     <?php foreach ($items as $item): ?>
     <?php $item_class = $item->is_album() ? "g-album" : "g-photo" ?>
