@@ -4,6 +4,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" <?= $theme->html_attributes() ?> xml:lang="en" lang="en">
   <head>
     <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <?php $theme->start_combining("script,css") ?>
     <title>
       <?php if ($page_title): ?>
@@ -12,7 +13,7 @@
         <?php if ($theme->item()): ?>
           <?= html::purify($theme->item()->title) ?>
         <?php elseif ($theme->tag()): ?>
-          <?= t("Photos tagged with %tag_title", array("tag_title" => $theme->tag()->name)) ?>
+          <?= t("Photos tagged with %tag_title", ["tag_title" => $theme->tag()->name]) ?>
         <?php else: /* Not an item, not a tag, no page_title specified.  Help! */ ?>
           <?= html::purify(item::root()->title) ?>
         <?php endif ?>
@@ -64,6 +65,7 @@
     <?php if (locales::is_rtl()): ?>
     <?= $theme->css("screen-rtl.css") ?>
     <?php endif; ?>
+    <?= $theme->css("gallery.responsive.css") ?>
     <!--[if lte IE 8]>
     <link rel="stylesheet" type="text/css" href="<?= $theme->url("css/fix-ie.css") ?>"
           media="screen,print,projection" />
@@ -121,7 +123,7 @@
           </div>
         </div>
         <div id="g-sidebar" class="yui-b">
-          <?php if (!in_array($theme->page_subtype, array("login", "error"))): ?>
+          <?php if (!in_array($theme->page_subtype, ["login", "error"])): ?>
           <?= new View("sidebar.html") ?>
           <?php endif ?>
         </div>
