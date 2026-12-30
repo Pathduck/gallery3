@@ -945,12 +945,13 @@ button {
 
 /* Rotate icon, ThemeRoller only provides one of these */
 
-.ui-icon-rotate-ccw {
-  background-position: -192px -64px;
+span.ui-icon-rotate-ccw {
+  background-position: 0px -64px;
 }
 
-.ui-icon-rotate-cw {
-  background-position: -208px -64px;
+span.ui-icon-rotate-cw {
+  background-position: 0px -64px;
+  transform: scaleX(-1);
 }
 
 .g-progress-bar {
