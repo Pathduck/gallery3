@@ -26,7 +26,7 @@ class Image_GD_Driver extends Image_Driver {
 		$info = gd_info();
 
 		// Make sure that the GD2 is installed
-		if (strpos($info['GD Version'], '2.') === FALSE)
+		if (!str_contains($info['GD Version'], '2.'))
 			throw new Kohana_Exception('The Image library requires GD2. Please see http://php.net/gd_info for more information.');
 	}
 
@@ -63,11 +63,11 @@ class Image_GD_Driver extends Image_Driver {
 
 		// Make sure the image type is supported for import
 		if (empty($create) OR ! function_exists($create))
-			throw new Kohana_Exception('The specified image, :type:, is not an allowed image type.', array(':type:' => $image['file']));
+			throw new Kohana_Exception('The specified image, :type:, is not an allowed image type.', [':type:' => $image['file']]);
 
 		// Make sure the image type is supported for saving
 		if (empty($save) OR ! function_exists($save))
-			throw new Kohana_Exception('The specified image, :type:, is not an allowed image type.', array(':type:' => $dir.$file));
+			throw new Kohana_Exception('The specified image, :type:, is not an allowed image type.', [':type:' => $dir.$file]);
 
 		// Load the image
 		$this->image = $image;
@@ -125,8 +125,8 @@ class Image_GD_Driver extends Image_Driver {
 				$status = isset($quality) ? $save($this->tmp_image, NULL, $quality) : $save($this->tmp_image);
 			}
 
-			// Destroy the temporary image
-			imagedestroy($this->tmp_image);
+			// Release the temporary image
+			$this->tmp_image = NULL;
 		}
 
 		return $status;
@@ -164,7 +164,6 @@ class Image_GD_Driver extends Image_Driver {
 		if ($status === TRUE)
 		{
 			// Swap the new image for the old one
-			imagedestroy($this->tmp_image);
 			$this->tmp_image = $flipped;
 		}
 
@@ -187,7 +186,6 @@ class Image_GD_Driver extends Image_Driver {
 		if ($status = imagecopyresampled($img, $this->tmp_image, 0, 0, $properties['left'], $properties['top'], $width, $height, $width, $height))
 		{
 			// Swap the new image for the old one
-			imagedestroy($this->tmp_image);
 			$this->tmp_image = $img;
 		}
 
@@ -200,13 +198,13 @@ class Image_GD_Driver extends Image_Driver {
 		$width = imagesx($this->tmp_image);
 		$height = imagesy($this->tmp_image);
 
-		if (substr($properties['width'], -1) === '%')
+		if (str_ends_with($properties['width'], '%'))
 		{
 			// Recalculate the percentage to a pixel size
 			$properties['width'] = round($width * (substr($properties['width'], 0, -1) / 100));
 		}
 
-		if (substr($properties['height'], -1) === '%')
+		if (str_ends_with($properties['height'], '%'))
 		{
 			// Recalculate the percentage to a pixel size
 			$properties['height'] = round($height * (substr($properties['height'], 0, -1) / 100));
@@ -258,7 +256,6 @@ class Image_GD_Driver extends Image_Driver {
 			if ($status = imagecopyresized($img, $this->tmp_image, 0, 0, 0, 0, $pre_width, $pre_height, $width, $height))
 			{
 				// Swap the new image for the old one
-				imagedestroy($this->tmp_image);
 				$this->tmp_image = $img;
 			}
 
@@ -274,7 +271,6 @@ class Image_GD_Driver extends Image_Driver {
 		if ($status = imagecopyresampled($img, $this->tmp_image, 0, 0, 0, 0, $properties['width'], $properties['height'], $width, $height))
 		{
 			// Swap the new image for the old one
-			imagedestroy($this->tmp_image);
 			$this->tmp_image = $img;
 		}
 
@@ -303,7 +299,6 @@ class Image_GD_Driver extends Image_Driver {
 			imagesavealpha($img, TRUE);
 
 			// Swap the new image for the old one
-			imagedestroy($this->tmp_image);
 			$this->tmp_image = $img;
 		}
 
@@ -314,18 +309,18 @@ class Image_GD_Driver extends Image_Driver {
 	{
 		// Make sure that the sharpening function is available
 		if ( ! function_exists('imageconvolution'))
-			throw new Kohana_Exception('Your configured driver does not support the :method: image transformation.', array(':method:' => __FUNCTION__));
+			throw new Kohana_Exception('Your configured driver does not support the :method: image transformation.', [':method:' => __FUNCTION__]);
 
 		// Amount should be in the range of 18-10
 		$amount = round(abs(-18 + ($amount * 0.08)), 2);
 
 		// Gaussian blur matrix
-		$matrix = array
-		(
-			array(-1,   -1,    -1),
-			array(-1, $amount, -1),
-			array(-1,   -1,    -1),
-		);
+		$matrix = 
+		[
+			[-1,   -1,    -1],
+			[-1, $amount, -1],
+			[-1,   -1,    -1],
+		];
 
 		// Perform the sharpen
 		return imageconvolution($this->tmp_image, $matrix, $amount - 8, 0);
@@ -349,8 +344,6 @@ class Image_GD_Driver extends Image_Driver {
 		}
 
 		$this->imagecopymerge_alpha($this->tmp_image, $overlay_img, $properties['x'], $properties['y'], 0, 0, imagesx($overlay_img), imagesy($overlay_img), $properties['transparency']);
-
-		imagedestroy($overlay_img);
 
 		return TRUE;
 	}
@@ -384,7 +377,7 @@ class Image_GD_Driver extends Image_Driver {
 
 	protected function properties()
 	{
-		return array(imagesx($this->tmp_image), imagesy($this->tmp_image));
+		return [imagesx($this->tmp_image), imagesy($this->tmp_image)];
 	}
 
 	/**

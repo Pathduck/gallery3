@@ -26,7 +26,7 @@ class gallery_graphics_Core {
    * @param array      $options
    * @param Item_Model $item (optional)
    */
-  static function rotate($input_file, $output_file, $options, $item=null) {
+  public static function rotate($input_file, $output_file, $options, $item=null) {
     graphics::init_toolkit();
 
     $temp_file = system::temp_filename("rotate_", pathinfo($output_file, PATHINFO_EXTENSION));
@@ -41,9 +41,7 @@ class gallery_graphics_Core {
         throw new Exception("@todo EMPTY_INPUT_FILE");
       }
 
-      if (!isset($options["degrees"])) {
-        $options["degrees"] = 0;
-      }
+      $options["degrees"] ??= 0;
 
       // Rotate the image.  This also implicitly converts its format if needed.
       Image::factory($input_file)
@@ -64,7 +62,7 @@ class gallery_graphics_Core {
    * @param array      $options
    * @param Item_Model $item (optional)
    */
-  static function resize($input_file, $output_file, $options, $item=null) {
+  public static function resize($input_file, $output_file, $options, $item=null) {
     graphics::init_toolkit();
 
     $temp_file = system::temp_filename("resize_", pathinfo($output_file, PATHINFO_EXTENSION));
@@ -79,7 +77,7 @@ class gallery_graphics_Core {
         throw new Exception("@todo EMPTY_INPUT_FILE");
       }
 
-      list ($input_width, $input_height, $input_mime, $input_extension) =
+      [$input_width, $input_height, $input_mime, $input_extension] =
         photo::get_file_metadata($input_file);
       if ($input_width && $input_height &&
           (empty($options["width"]) || empty($options["height"]) || empty($options["master"]) ||
@@ -107,9 +105,57 @@ class gallery_graphics_Core {
         }
         $image->save($output_file);
       }
+
+      self::_auto_orient($output_file, $input_file);
     }
 
     module::event("graphics_resize_completed", $input_file, $output_file, $options, $item);
+  }
+
+  /**
+   * Auto-orient derived image files according to EXIF Orientation so stored
+   * pixel dimensions match browser rendering without modifying the original.
+   */
+  private static function _auto_orient($file_path, $source_file=null) {
+    if (!is_file($file_path) || !function_exists("exif_read_data")) {
+      return;
+    }
+    $exif = @exif_read_data($file_path);
+    $ori = isset($exif["Orientation"]) ? (int)$exif["Orientation"] : 1;
+    $has_output_exif_ori = ($ori > 1 && $ori <= 8);
+    if (!$has_output_exif_ori && $source_file && is_file($source_file)) {
+      $source_exif = @exif_read_data($source_file);
+      $ori = isset($source_exif["Orientation"]) ? (int)$source_exif["Orientation"] : 1;
+    }
+    if ($ori <= 1 || $ori > 8) {
+      return;
+    }
+
+    if ($has_output_exif_ori) {
+      $toolkit = module::get_var("gallery", "graphics_toolkit");
+      $toolkit_path = module::get_var("gallery", "graphics_toolkit_path");
+      if ($toolkit === "graphicsmagick" && ($bin = system::find_binary("gm", $toolkit_path))) {
+        exec(escapeshellcmd($bin) . " convert " . escapeshellarg($file_path) . " -auto-orient " . escapeshellarg($file_path));
+        return;
+      }
+      if ($toolkit === "imagemagick" && ($bin = system::find_binary("convert", $toolkit_path))) {
+        exec(escapeshellcmd($bin) . " " . escapeshellarg($file_path) . " -auto-orient " . escapeshellarg($file_path));
+        return;
+      }
+    }
+
+    $degrees = match ($ori) {
+      3 => 180,
+      6 => 90,
+      8 => -90,
+      default => 0,
+    };
+    if ($degrees !== 0) {
+      Image::factory($file_path)
+        ->rotate($degrees)
+        ->quality(module::get_var("gallery", "image_quality"))
+        ->save($file_path);
+    }
   }
 
   /**
@@ -128,7 +174,7 @@ class gallery_graphics_Core {
    * @param array      $options
    * @param Item_Model $item (optional)
    */
-  static function composite($input_file, $output_file, $options, $item=null) {
+  public static function composite($input_file, $output_file, $options, $item=null) {
     try {
       graphics::init_toolkit();
 
@@ -141,10 +187,10 @@ class gallery_graphics_Core {
       } else {
         // No events made an image - proceed with standard process.
 
-        list ($width, $height) = photo::get_file_metadata($input_file);
-        list ($w_width, $w_height) = photo::get_file_metadata($options["file"]);
+        [$width, $height] = photo::get_file_metadata($input_file);
+        [$w_width, $w_height] = photo::get_file_metadata($options["file"]);
 
-        $pad = isset($options["padding"]) ? $options["padding"] : 10;
+        $pad = $options["padding"] ?? 10;
         $top = $pad;
         $left = $pad;
         $y_center = max($height / 2 - $w_height / 2, $pad);

@@ -37,19 +37,35 @@ class G2_Controller extends Controller {
 
     // Tags did not have mappings created, so we need to catch them first. However, if a g2_itemId was
     // passed, we'll want to show lookup the mapping anyway
-    if (($path && 0 === strpos($path, "tag/")) || $view == "tags.VirtualAlbum") {
-      if (0 === strpos($path, "tag/")) {
+    if (($path && str_starts_with($path, "tag/")) || $view == "tags.VirtualAlbum") {
+      if (str_starts_with($path, "tag/")) {
         $tag_name = substr($path, 4);
       }
       if ($view == "tags.VirtualAlbum") {
         $tag_name = $input->get("g2_tagName");
       }
 
+      // Look the tag up here and go straight to its page.  A redirect to tag_name/<name> fails
+      // for a name with a space in it when mod_rewrite is on (Apache 2.4.60+ refuses a rewritten
+      // query string with a space in it), and Gallery 2 wrote a space in a keyword link as "+".
+      $tag_name = trim((string) $tag_name);
+      $words = trim(str_replace("+", " ", $tag_name));
+      $tag = ORM::factory("tag")
+        ->where("name", "IN", array_values(array_unique([$tag_name, $words])))
+        ->find();
+
       if (!$id) {
-        url::redirect("tag_name/$tag_name", 301);
+        if ($tag->loaded()) {
+          url::redirect($tag->abs_url(), 301);
+        }
+        // g2_import splits a keyword without commas or semicolons at its spaces, so a keyword
+        // of several words has no tag of its own: search for its words instead.
+        if ($words !== "" && module::is_active("search")) {
+          url::redirect("search?q=" . urlencode($words), 301);
+        }
+        throw new Kohana_404_Exception();
       }
 
-      $tag = ORM::factory("tag")->where("name", "=", $tag_name)->find();
       if ($tag->loaded()) {
         item::set_display_context_callback("Tag_Controller::get_display_context", $tag->id);
         // We want to show the item as part of the tag virtual album. Most of this code is below; we'll
@@ -64,14 +80,18 @@ class G2_Controller extends Controller {
         // Requests by id are either core.DownloadItem or core.ShowItem requests. Later versions of
         // Gallery 2 don't specify g2_view if it's the default (core.ShowItem). And in some cases
         // (bbcode, embedding) people are using the id style URLs although URL rewriting is enabled.
-        $where = array(array("g2_id", "=", $id));
+        $where = [["g2_id", "=", $id]];
         if ($view == "core.DownloadItem") {
-          $where[] = array("resource_type", "IN", array("file", "resize", "thumbnail", "full"));
+          $where[] = ["resource_type", "IN", ["file", "resize", "thumbnail", "full"]];
         } else if ($view) {
-          $where[] = array("g2_url", "LIKE", "%" . Database::escape_for_like("g2_view=$view") . "%");
+          $where[] = ["g2_url", "LIKE", "%" . Database::escape_for_like("g2_view=$view") . "%"];
         } // else: Assuming that the first search hit is sufficiently good.
       } else if ($path) {
-        $where = array(array("g2_url", "IN", array($path, str_replace(" ", "+", $path))));
+        // Gallery 2 urlencode()d its paths except for the slashes, so a "#", "&", "(" or an
+        // accented letter in an album or photo name is stored encoded in g2_url.
+        $g2_path = str_replace("%2F", "/", urlencode($path));
+        $where = [["g2_url", "IN", array_values(array_unique(
+          [$path, str_replace(" ", "+", $path), $g2_path]))]];
       } else {
         throw new Kohana_404_Exception();
       }

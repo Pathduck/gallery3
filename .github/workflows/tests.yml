@@ -1,50 +1,51 @@
 name: test suite
 
-#on: [push, pull_request]
 on:
   push:
     branches:
-      - non_existent
+      - master
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  tests:
+  lint:
     runs-on: self-hosted
-    strategy:
-      fail-fast: false
-      matrix:
-        php-versions: ['8.2']
+    container:
+      image: php:8.4
+      options: >-
+        -v apt-cache-archives-lint:/var/cache/apt/archives
+        -v apt-cache-lists-lint:/var/lib/apt/lists
     env:
-      DB_DATABASE: gallery3
-      DB_USER: root
-      DB_PASSWORD: root
-      DB_PORT: 3306
-      DB_HOST: 127.0.0.1
+      COMPOSER_ALLOW_SUPERUSER: 1
     steps:
       - name: Install OS packages
-        run: sudo apt-get install -y imagemagick graphicsmagick dcraw ffmpeg git
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          rm -f /etc/apt/apt.conf.d/docker-clean
+          echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git unzip
 
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Set up MySQL
-        run: |
-          sudo /etc/init.d/mysql start
-          mysql -e 'CREATE DATABASE ${{ env.DB_DATABASE }};' -u${{ env.DB_USER }} -p${{ env.DB_PASSWORD }}
-          mysql -e 'CREATE DATABASE ${{ env.DB_DATABASE }}_test;' -u${{ env.DB_USER }} -p${{ env.DB_PASSWORD }}
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.php-versions }}
-          extensions: mbstring, gd, mysql, xml
-          ini-values: post_max_size=256M, max_execution_time=180
-          tools: composer:v2
+          fetch-depth: 1
+
+      - name: Install Composer
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+          composer config --global github-oauth.github.com "$GITHUB_TOKEN"
 
       - name: Get composer cache directory
         id: composer-cache
-        run: |
-          mkdir -p .cache
-          echo "::set-output name=dir::$(composer config cache-files-dir)"
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
       - name: Cache dependencies
         uses: actions/cache@v6
@@ -56,16 +57,96 @@ jobs:
           restore-keys: ${{ runner.os }}-composer-
 
       - name: Install dependencies
-        run: composer install
+        run: composer install --no-interaction --prefer-dist --ignore-platform-reqs
 
-#      - name: Setup tmate session
-#        uses: mxschmitt/action-tmate@v3
+      - name: Cache phpcs results
+        uses: actions/cache@v6
+        with:
+          path: .phpcs-cache
+          key: phpcs-lint-${{ github.sha }}
+          restore-keys: |
+            phpcs-lint-
 
       - name: linter
         run: bin/linter.sh
 
       - name: phpcs
         run: bin/phpcs.sh
+
+  tests:
+    runs-on: self-hosted
+    container:
+      image: php:${{ matrix.php-versions }}
+      options: >-
+        -v apt-cache-archives-${{ matrix.php-versions }}:/var/cache/apt/archives
+        -v apt-cache-lists-${{ matrix.php-versions }}:/var/lib/apt/lists
+    services:
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: false
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_PASSWORD: root
+          MYSQL_DATABASE: gallery3
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=10 --health-start-period=10s
+    strategy:
+      fail-fast: true
+      matrix:
+        php-versions: ${{ github.event_name == 'pull_request' && fromJSON('["8.2", "8.5"]') || fromJSON('["8.2", "8.3", "8.4", "8.5", "8.6"]') }}
+    env:
+      COMPOSER_ALLOW_SUPERUSER: 1
+      DB_DATABASE: gallery3
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_PORT: 3306
+      DB_HOST: mysql
+    steps:
+      - name: Install OS packages
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          rm -f /etc/apt/apt.conf.d/docker-clean
+          echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates imagemagick graphicsmagick dcraw ffmpeg git mariadb-client unzip libjpeg62-turbo-dev libpng-dev libfreetype6-dev
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Set up MySQL
+        run: |
+          mysql -e 'CREATE DATABASE ${{ env.DB_DATABASE }}_test;' --skip-ssl -h ${{ env.DB_HOST }} --port ${{ env.DB_PORT }} -u${{ env.DB_USER }} -p${{ env.DB_PASSWORD }}
+
+      - name: Setup PHP
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          docker-php-ext-configure gd --with-jpeg --with-freetype
+          docker-php-ext-install -j"$(nproc)" gd exif mysqli pdo_mysql
+          printf 'post_max_size=256M\nmax_execution_time=180\n' > /usr/local/etc/php/conf.d/ci.ini
+          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+          composer config --global github-oauth.github.com "$GITHUB_TOKEN"
+
+      - name: Get composer cache directory
+        id: composer-cache
+        run: |
+          mkdir -p .cache
+          echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.composer-cache.outputs.dir }}
+            ~/.cache
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
 
       - name: install db
         run: php ./installer/index.php
