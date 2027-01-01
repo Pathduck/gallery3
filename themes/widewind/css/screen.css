@@ -276,6 +276,10 @@ input[readonly] {
   width: 100%;
 }
 
+.g-short-form .submit {
+  padding: .3em .6em;
+}
+
 .g-short-form .textbox.g-error {
   border: 1px solid #f00;
   color: #f00;
@@ -284,7 +288,8 @@ input[readonly] {
 
 .g-short-form .g-cancel {
   display: block;
-  margin: .3em .8em;
+  margin: 0em .8em;
+  padding: .3em .6em;
 }
 
 #g-sidebar .g-short-form li {
@@ -400,12 +405,8 @@ td {
 #g-content {
   padding-left: 20px;
   position: relative;
-  -moz-box-sizing: border-box;
-  -webkit-box-sizing: border-box;
   box-sizing: border-box;
   width:100%;
-  margin-right: 260px;
-  padding: 0 20px;
 }
 
 #g-sidebar {
@@ -540,6 +541,12 @@ td {
 #g-item .g-movie {
   display: block;
   margin: 0 auto;
+}
+
+img.g-thumbnail,
+#g-item img.g-resize,
+#g-item #g-photo img {
+  height: auto;
 }
 
 /* Footer content ~~~~~~~~~~~~~~~~~~~~~~~~ */
@@ -1052,8 +1059,8 @@ div#g-action-status {
 
 #g-dialog .g-cancel {
   margin: 0 .3em;
-  padding: .2em;
   float: left;
+  padding: .2em;
 }
 
 #g-panel {
@@ -1071,12 +1078,6 @@ div#g-action-status {
 
 .g-inline li.g-first {
   margin-left: 0;
-}
-
-/* Autocomplete  ~~~~~~~~~~ */
-
-.ac_loading {
-  background: white url('../images/loading-small.gif') right center no-repeat !important;
 }
 
 /** *******************************************************************

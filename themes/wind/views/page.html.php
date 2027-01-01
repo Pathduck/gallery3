@@ -51,8 +51,13 @@
     <?= $theme->script("gallery.dialog.js") ?>
     <?= $theme->script("superfish/js/superfish.js") ?>
     <?= $theme->script("jquery.localscroll.js") ?>
+
+    <?php /* These are page specific but they get combined */ ?>
+    <?php if ($theme->page_subtype == "photo"): ?>
     <?= $theme->script("jquery.scrollTo.js") ?>
     <?= $theme->script("gallery.show_full_size.js") ?>
+    <?php elseif ($theme->page_subtype == "movie"): ?>
+    <?php endif ?>
 
     <?= $theme->head() ?>
 
@@ -71,7 +76,10 @@
           media="screen,print,projection" />
     <![endif]-->
 
+    <!-- LOOKING FOR YOUR CSS? It's all been combined into the link below -->
     <?= $theme->get_combined("css") ?>
+
+    <!-- LOOKING FOR YOUR JAVASCRIPT? It's all been combined into the link below -->
     <?= $theme->get_combined("script") ?>
   </head>
 
@@ -106,7 +114,7 @@
            <li class="<?= $breadcrumb->last ? "g-active" : "" ?>
                       <?= $breadcrumb->first ? "g-first" : "" ?>">
             <?php if (!$breadcrumb->last): ?> <a href="<?= $breadcrumb->url ?>"><?php endif ?>
-            <?= html::clean(text::limit_chars($breadcrumb->title, module::get_var("gallery", "visible_title_length"))) ?>
+            <?= html::purify(text::limit_chars($breadcrumb->title, module::get_var("gallery", "visible_title_length"))) ?>
             <?php if (!$breadcrumb->last): ?></a><?php endif ?>
            </li>
           <?php endforeach ?>
